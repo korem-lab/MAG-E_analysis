@@ -5,8 +5,7 @@ library(lmerTest)
 library(emmeans)
 library(dplyr)
 
-df <- read.csv('/Users/izaak/Dropbox/Documents/Projects/ComBinE/ComBinE/MANUSCRIPT_MATERIAL/data/IsolatevMAG_metrics.csv')
-df
+df <- read.csv('./Figure1_S1/IsolatevMAG_per_genome_fscore.csv')
 # prep data
 df <- mutate(df,
              value = as.numeric(value),
@@ -17,6 +16,7 @@ df <- mutate(df,
              is_isolate = factor(is_isolate),
              binning_mode = factor(binning_mode)
 )
+df=df[!grepl("DAS", df$binner), ]
 
 m <- lmer(value ~ is_isolate +  (1|assembler) + (1|binning_mode) + (1|binner) + (1|sample) + (1|genome), data=df)
 

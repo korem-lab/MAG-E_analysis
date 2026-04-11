@@ -7,6 +7,7 @@ from matplotlib import pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.patches import Rectangle
 import statsmodels.api as sm
+from scipy.stats import wilcoxon
 plt.rcParams['figure.figsize'] = (2.5,2.5)
 
 PALETTE_KEY = [
@@ -24,6 +25,213 @@ MARKER=['o', 'X', 'v', 's', '^']
 MARKER_KEY=['multi-sample-all', 'multi-sample-mash', 'single-sample', 'megahit', 'metaspades']
 MARKER_DICT=dict(zip(MARKER_KEY, MARKER))
 
+def plot_alpha_diversity(alpha_div, diff=False):
+    if diff:
+        catord = ['cami', 'cmbn']
+        alpha_div.index = alpha_div['sample'].apply(lambda x: x.split('_')[1])
+        real_alpha_div = alpha_div[alpha_div.tool=='real'].sort_index()
+        cami_alpha_div = alpha_div[alpha_div.tool=='cami'].sort_index()
+        cmbn_alpha_div = alpha_div[alpha_div.tool=='cmbn'].sort_index()
+        cami_alpha_div['alpha_diff'] = abs(real_alpha_div.ent - cami_alpha_div.ent)
+        cmbn_alpha_div['alpha_diff'] = abs(real_alpha_div.ent - cmbn_alpha_div.ent)
+        plot_df = pd.concat([cami_alpha_div, cmbn_alpha_div])
+        ax = sns.boxplot(x=plot_df.tool, y=plot_df.alpha_diff, palette='coolwarm', showfliers=False, order=catord)
+        ax = sns.stripplot(x=plot_df.tool, y=plot_df.alpha_diff, ax=ax, color='black', dodge=True, size=1, order=catord, alpha=0.3)
+        ax.set_xticklabels(['RealvCAMISIM','RealvMAG-E'])
+        ax.set_ylabel('Shannon alpha absolute diff')
+        ax.set_xlabel('Source')
+        res=wilcoxon(plot_df[plot_df.tool == 'cami'].alpha_diff, plot_df[plot_df.tool == 'cmbn'].alpha_diff, alternative='two-sided')
+        print('CAMI>MAG-E', res)
+        return ax
+    else:
+        catord = ['real', 'cami', 'cmbn']
+        colors = sns.color_palette("Set2", n_colors=3)
+        colors[1], colors[2] = colors[2], colors[1] # green, blue, red
+        ax = sns.boxplot(x=alpha_div.tool, y=alpha_div.ent, palette=colors, showfliers=False, order=catord)
+        res=wilcoxon(alpha_div[alpha_div.tool == 'real'].ent, alpha_div[alpha_div.tool == 'cami'].ent, alternative='two-sided')
+        print('Rr>CAMI.', res)
+        res=wilcoxon(alpha_div[alpha_div.tool == 'real'].ent, alpha_div[alpha_div.tool == 'cmbn'].ent, alternative='two-sided')
+        print('R>MAG-E.', res)
+        res=wilcoxon(alpha_div[alpha_div.tool == 'cmbn'].ent, alpha_div[alpha_div.tool == 'cami'].ent, alternative='two-sided')
+        print('MAG-E>CAMI.', res)
+        
+        ax = sns.stripplot(x=alpha_div.tool, y=alpha_div.ent, ax=ax, color='black', dodge=True, size=1, order=catord, alpha=0.3)
+        ax.set_xticklabels(['Real','CAMISIM','Binsight'])
+        ax.set_ylabel('Alpha-diversity (Entropy)')
+        ax.set_xlabel('Source')
+        return ax
+    
+def plot_real_vs_sim_bray_curtis_boxplots(camisim_distances, combine_distances):
+    # both are square
+    catord = ['CAMISIM', 'ComBinE']
+    camisim_distances= pd.DataFrame(np.diag(camisim_distances.values), index=camisim_distances.index, columns=['bc_dist'])
+    camisim_distances['tool'] = 'CAMISIM'
+    combine_distances= pd.DataFrame(np.diag(combine_distances.values), index=combine_distances.index, columns=['bc_dist'])
+    combine_distances['tool'] = 'ComBinE'
+    assert combine_distances.shape[0] == camisim_distances.shape[0]
+    plot_df = pd.concat([camisim_distances, combine_distances])
+    colors = sns.color_palette("Set2", n_colors=3)
+    colors = colors[1:][::-1] # skip green and switch
+    ax = sns.boxplot(x=plot_df.tool, y=plot_df.bc_dist, palette=colors, showfliers=False, order=catord)
+    ax=sns.stripplot(x=plot_df.tool, y=plot_df.bc_dist, ax=ax, color='black', dodge=True,size=1,order=catord, alpha=0.3)
+    res=wilcoxon(plot_df[plot_df.tool == 'CAMISIM'].bc_dist, plot_df[plot_df.tool == 'ComBinE'].bc_dist, alternative='two-sided')
+    print('CAMI > MAG-E', res)
+    ax.set_xticklabels(['CAMISIM','Binsight'])
+    ax.set_ylabel('Beta-diversity (Bray-Curtis)')
+    ax.set_xlabel('Simulator')
+    return ax
+
+# FigS1 Binsight vs CAMISIM mash beta-diversity
+def plot_real_vs_sim_mash_boxplots(combine_distances, camisim_distances):
+    # both should have same number of distances
+    catord = ['CAMISIM', 'ComBinE']
+    assert combine_distances.shape[0] == camisim_distances.shape[0]
+    combine_distances['tool'] = 'ComBinE'
+    camisim_distances['tool'] = 'CAMISIM'
+    combine_distances.rename({'cmbn':'sim'},axis=1,inplace=True)
+    camisim_distances.rename({'cami':'sim'},axis=1,inplace=True)
+    plot_df = pd.concat([combine_distances, camisim_distances])
+    plot_df = plot_df[plot_df.apply(lambda x: str(x['real']).split('_')[1] in str(x['sim']), axis=1)]
+    colors = sns.color_palette("Set2", n_colors=3)
+    colors = colors[1:][::-1] # skip green and switch
+    ax = sns.boxplot(x=plot_df.tool, y=plot_df.dist, palette='coolwarm', showfliers=False, order=catord)
+    ax=sns.stripplot(x=plot_df.tool, y=plot_df.dist, ax=ax, color='black', dodge=True,size=1, order=catord, alpha=0.3)
+    res=wilcoxon(plot_df[plot_df.tool == 'CAMISIM'].dist, plot_df[plot_df.tool == 'ComBinE'].dist, alternative='two-sided')
+    print('CAMI > MAG-E', res)
+    ax.set_xticklabels(['CAMISIM','Binsight'])
+    ax.set_ylabel('Beta-diversity (MASH Distance)')
+    ax.set_xlabel('Simulator')
+    return ax
+
+def plot_bray_curtis_distance_as_scatterplot(real_dists, cami_dists, cmbn_dists):
+    assert (real_dists.shape == cami_dists.shape) and (cmbn_dists.shape == cami_dists.shape)
+
+    # flatten each df
+    def flatten(x, name):
+        idx = np.repeat(x.index.values,len(x))
+        cols = np.tile(x.columns.values,len(x))
+        return pd.DataFrame({name:idx, f'{name}.1':cols, 'dist':x.values.flatten()})
+    
+    real_dists= flatten(real_dists, 'real')
+    cami_dists= flatten(cami_dists, 'cami')
+    cmbn_dists= flatten(cmbn_dists, 'cmbn')
+    # remove self-matches
+    real_dists = real_dists[real_dists['real'] != real_dists['real.1']]
+    cmbn_dists = cmbn_dists[cmbn_dists['cmbn'] != cmbn_dists['cmbn.1']]
+    cami_dists = cami_dists[cami_dists['cami'] != cami_dists['cami.1']]
+
+    key_gen = lambda x, y, z: x[y].replace(f'{y}_','') + '-' + x[z].replace(f'{y}_','')
+    real_dists['key'] = real_dists.apply(lambda x: key_gen(x, 'real', 'real.1'), axis=1)
+    real_dists.index = real_dists.key
+
+    cmbn_dists['key'] = cmbn_dists.apply(lambda x: key_gen(x, 'cmbn', 'cmbn.1'), axis=1)
+    cmbn_dists.index = cmbn_dists.key
+    cmbn_dists = cmbn_dists.loc[real_dists.key]
+
+    cami_dists['key'] = cami_dists.apply(lambda x: key_gen(x, 'cami', 'cami.1'), axis=1)
+    cami_dists.index = cami_dists.key
+    cami_dists = cami_dists.loc[real_dists.key]
+
+    # add y-axis (real) dists to cmbn/cami dists
+    cmbn_dists['real_dist'] = real_dists.dist
+    cmbn_dists['tool'] = 'cmbn'
+    cami_dists['real_dist'] = real_dists.dist
+    cami_dists['tool'] = 'cami'
+    plot_df = pd.concat([cmbn_dists, cami_dists])
+
+    # mash produces the complete symmetric distance matrix, so reduce to triangle 
+    plot_df['sortkey'] = plot_df.key.apply(lambda x: min(x.split('-')) + '-' + max(x.split('-')))
+    plot_df = plot_df.groupby(['tool','sortkey'],group_keys=False).apply(lambda x: x.iloc[0]).reset_index(drop=True)
+    colors = sns.color_palette('Set2',n_colors=3) 
+    colors = colors[1:][::-1]
+    ax=sns.scatterplot(x=plot_df.real_dist, y=plot_df.dist, hue=plot_df.tool,s=1, alpha=0.2,palette=colors,legend=False)
+    ax.set_ylabel('Simulation Distance (Bray-Curtis)')
+    ax.set_xlabel('Real Distance (Bray-Curtis)')
+
+    lims = [
+        min(min(plot_df.real_dist), min(plot_df.dist)),
+        max(max(plot_df.real_dist), max(plot_df.dist)),
+    ]
+
+    stats = pd.DataFrame(columns = ['tool', 'slope', 'intercept', 'rsquared', 'pval'])
+    for g, gdf in plot_df.groupby(['tool']):
+        X = sm.add_constant(gdf.real_dist)
+        model = sm.OLS(gdf.dist, X).fit()
+        x_fit = np.linspace(gdf.real_dist.min(), gdf.real_dist.max(), 100)
+        X_fit = sm.add_constant(x_fit)
+        y_fit = model.predict(X_fit)
+        pred = model.get_prediction(X_fit)
+        ci = pred.conf_int(alpha=0.05)
+        lower, upper = ci[:,0], ci[:,1]
+        print(g[0])
+        plt.plot(x_fit, y_fit, label=f'{"CAMISIM" if g[0] == "CAMISIM" else "Binsight"} (r2={model.rsquared:.2f}, p={model.pvalues[1]})')
+        plt.fill_between(x_fit, lower, upper, alpha=0.1)
+        stats.loc[len(stats)] = ["CAMISIM" if g[0] == "CAMISIM" else "Binsight", model.params[1], model.params[0], model.rsquared, model.pvalues[1]]
+    print(stats.to_string())
+    plt.plot(lims, lims, 'k--', alpha=0.8)
+    plt.legend()
+    return stats, ax
+
+# FigS2
+def plot_mash_distance_as_scatterplot(real_distances, combine_distances, camisim_distances):
+    assert (real_distances.shape[0] == combine_distances.shape[0]) and (combine_distances.shape[0] == camisim_distances.shape[0])
+
+    # remove self-matches
+    real_distances = real_distances[real_distances['real'] != real_distances['real.1']]
+    combine_distances = combine_distances[combine_distances['cmbn'] != combine_distances['cmbn.1']]
+    camisim_distances = camisim_distances[camisim_distances['cami'] != camisim_distances['cami.1']]
+
+    # make common keys
+    key_gen = lambda x, y, z: x[y].replace(f'{y}_','') + '-' + x[z].replace(f'{y}_','')
+    real_distances['key'] = real_distances.apply(lambda x: key_gen(x, 'real', 'real.1'), axis=1)
+    real_distances.index = real_distances.key
+
+    combine_distances['key'] = combine_distances.apply(lambda x: key_gen(x, 'cmbn', 'cmbn.1'), axis=1)
+    combine_distances.index = combine_distances.key
+    combine_distances = combine_distances.loc[real_distances.key]
+
+    camisim_distances['key'] = camisim_distances.apply(lambda x: key_gen(x, 'cami', 'cami.1'), axis=1)
+    camisim_distances.index = camisim_distances.key
+    camisim_distances = camisim_distances.loc[real_distances.key]
+
+    # add y-axis (real) distances to combine/camisim distances
+    combine_distances['real_dist'] = real_distances.dist
+    combine_distances['tool'] = 'ComBinE'
+    camisim_distances['real_dist'] = real_distances.dist
+    camisim_distances['tool'] = 'CAMISIM'
+    plot_df = pd.concat([combine_distances, camisim_distances])
+
+    # mash produces the complete symmetric distance matrix, so reduce to triangle 
+    plot_df['sortkey'] = plot_df.key.apply(lambda x: min(x.split('-')) + '-' + max(x.split('-')))
+    plot_df = plot_df.groupby(['tool','sortkey'],group_keys=False).apply(lambda x: x.iloc[0]).reset_index(drop=True)
+    colors = sns.color_palette('Set2',n_colors=3) 
+    colors = colors[1:][::-1]
+    ax=sns.scatterplot(x=plot_df.real_dist, y=plot_df.dist, hue=plot_df.tool,s=1, alpha=0.2,palette=colors, legend=False)
+    ax.set_xlabel('Simulation Distance (MASH)')
+    ax.set_ylabel('Real Distance (MASH)')
+
+    lims = [
+        min(min(plot_df.real_dist), min(plot_df.dist)),
+        max(max(plot_df.real_dist), max(plot_df.dist)),
+    ]
+
+    stats = pd.DataFrame(columns = ['tool', 'slope', 'intercept', 'rsquared', 'pval'])
+    for g, gdf in plot_df.groupby(['tool']):
+        X = sm.add_constant(gdf.real_dist)
+        model = sm.OLS(gdf.dist, X).fit()
+        x_fit = np.linspace(gdf.real_dist.min(), gdf.real_dist.max(), 100)
+        X_fit = sm.add_constant(x_fit)
+        y_fit = model.predict(X_fit)
+        pred = model.get_prediction(X_fit)
+        ci = pred.conf_int(alpha=0.05)
+        lower, upper = ci[:,0], ci[:,1]
+        plt.plot(x_fit, y_fit, label=f'{g[0]} (r2={model.rsquared:.2f}, p={model.pvalues[1]:.2f})')
+        plt.fill_between(x_fit, lower, upper, alpha=0.1)
+        stats.loc[len(stats)] = [g[0], model.params[1], model.params[0], model.rsquared, model.pvalues[1]]
+    print(stats)
+    plt.plot(lims, lims, 'k--', alpha=0.8)
+    plt.legend()
+    return stats, ax
 
 def plot_pipeline_performance_model(emmeans, by, y_name, order):
     
@@ -154,6 +362,19 @@ def parse_genome_measurement_files(score, min_cov, metric=None, isolate_only=Tru
         score = score[score.is_isolate]
     score = score.reset_index(drop=True)
     return score
+
+def plot_isolate_v_MAG_per_pipeline(score):
+    plot_df = score.groupby(['is_isolate', 'binning_mode', 'binner', 'assembler'])['value'].mean().reset_index()
+    plot_df['genome_type'] = plot_df.is_isolate.apply(lambda x: 'Isolate' if x else 'MAG')
+    plot_df.sort_values(by=['binning_mode', 'binner', 'assembler'], inplace=True)
+    colors = sns.color_palette("Set2", n_colors=2)
+    print(plot_df.genome_type.value_counts())
+    ax=sns.boxplot(x=plot_df.genome_type, y=plot_df.value, showfliers=False, palette=colors, order=['MAG', 'Isolate'])
+    ax.set_ylim(0,1)
+    ax=sns.stripplot(x=plot_df.genome_type, y=plot_df.value, ax=ax, color='black', dodge=True,s=3)
+    ax.set_xlabel('Genome type')
+    ax.set_ylabel('F-score (bp)')
+    return ax
 
 def plot_checkM2_scatter(score, binning_mode, metric, gunc=False, binner=None, assembler=None):
     score = parse_genome_measurement_files(score, 2.5)
