@@ -20,12 +20,12 @@ analyze_data = function(df, is_binner=TRUE, mout) {
 
   emm_df <- as.data.frame(emm)
   print(pairs(emm))
-  write.csv(emm_df, paste0('./Figure4cdef/mobileome_recall_', mout, '.csv'))
+  write.csv(emm_df, paste0('./Figure4/mobileome_recall_', mout, '.csv'))
   pairs_df = as.data.frame(pairs(emm))
-  write.csv(pairs_df, paste0('./Figure4cdef/mobileome_recall_pairs_', mout, '.csv'))
+  write.csv(pairs_df, paste0('./Figure4/mobileome_recall_pairs_', mout, '.csv'))
 }
 
-df <- read.csv('./Figure4cdef/mobileome_metrics_binner.csv')
+df <- read.csv('./Figure4/mobileome_metrics_binner.csv')
 # prep data
 df <- mutate(df,
              value = as.numeric(value),
@@ -36,7 +36,7 @@ df <- mutate(df,
 )
 analyze_data(df, TRUE, 'by_binner')
 
-df <- read.csv('./Figure4cdef/mobileome_metrics_COMEBin_binning_mode.csv')
+df <- read.csv('./Figure4/mobileome_metrics_COMEBin_binning_mode.csv')
 # prep data
 df <- mutate(df,
              value = as.numeric(value),
@@ -47,7 +47,7 @@ df <- mutate(df,
 )
 analyze_data(df, FALSE, 'COMEBin')
 
-df <- read.csv('./Figure4cdef/mobileome_metrics_METABAT2_binning_mode.csv')
+df <- read.csv('./Figure4/mobileome_metrics_METABAT2_binning_mode.csv')
 # prep data
 df <- mutate(df,
              value = as.numeric(value),
@@ -60,7 +60,7 @@ df <- mutate(df,
 )
 analyze_data(df, FALSE, 'METABAT2')
 
-df <- read.csv('./Figure4cdef/mobileome_metrics_SemiBin2_binning_mode.csv')
+df <- read.csv('./Figure4/mobileome_metrics_SemiBin2_binning_mode.csv')
 # prep data
 df <- mutate(df,
              value = as.numeric(value),
